@@ -22,7 +22,6 @@ import { PRODUCT_SIZES } from '@/lib/utils';
  */
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
 
 const PREFIX = 'ig-';
 const IMAGE_HOSTS = /(^|\.)(cdninstagram\.com|fbcdn\.net)$/i;   // Instagram's photo CDNs only (no open fetch)
