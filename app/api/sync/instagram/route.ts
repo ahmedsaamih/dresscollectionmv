@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { revalidateTag } from 'next/cache';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
-import { audit } from '@/lib/admin-guard';
+import { audit, genId } from '@/lib/admin-guard';
 import { ok, fail, handleError } from '@/lib/http';
 import { storage } from '@/lib/storage';
 import { PRODUCT_SIZES } from '@/lib/utils';
@@ -17,6 +17,7 @@ import { PRODUCT_SIZES } from '@/lib/utils';
  *
  *   GET  → { products: [{ id, igId, name, price, status, stock, img }] }  every Instagram-made product
  *   POST { action: 'upsert', igId, name, collection, category, price, ... }  create or update the post's product
+ *        (createCategory: true adds a missing category under an existing collection)
  *   POST { action: 'status', igId, status }                                  active | soldout | draft (hidden)
  */
 
@@ -57,6 +58,7 @@ const upsertSchema = z.object({
   imageUrl: imageUrl.optional(),            // fetched + stored only when the product is new or refreshImage is set
   refreshImage: z.boolean().default(false),
   status: z.enum(['active', 'soldout', 'draft']).optional(),   // omitted on update = keep (a sold-out stays sold out)
+  createCategory: z.boolean().default(false),   // add `category` under an existing collection if it isn't there yet
   qtyPerVariant: z.number().int().min(1).max(50).default(3),   // stock given to each new colour/size combo
 });
 const statusSchema = z.object({ action: z.literal('status'), igId, status: z.enum(['active', 'soldout', 'draft']) });
@@ -109,7 +111,11 @@ export async function POST(request: Request) {
       return ok({ id, status: body.status });
     }
 
-    const category = await prisma.category.findFirst({ where: { name: body.category, collectionKey: body.collection } });
+    let category = await prisma.category.findFirst({ where: { name: body.category, collectionKey: body.collection } });
+    if (!category && body.createCategory && body.category.length <= 30 && await prisma.collection.findUnique({ where: { key: body.collection } })) {
+      category = await prisma.category.create({ data: { id: genId('c'), name: body.category, collectionKey: body.collection, count: 0 } });
+      await audit('instagram-sync', 'category.create', category.id, { name: body.category, collection: body.collection });
+    }
     if (!category) return fail(`Unknown collection/category ${body.collection}/${body.category}`, 400);
     const location = await prisma.location.findFirst({ where: { isWebDefault: true } });
     if (!location) return fail('No web-default stock location configured', 500);
