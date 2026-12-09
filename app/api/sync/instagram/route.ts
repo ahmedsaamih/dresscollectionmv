@@ -1,0 +1,163 @@
+import crypto from 'crypto';
+import { revalidateTag } from 'next/cache';
+import { z } from 'zod';
+import { prisma } from '@/lib/prisma';
+import { audit } from '@/lib/admin-guard';
+import { ok, fail, handleError } from '@/lib/http';
+import { storage } from '@/lib/storage';
+import { PRODUCT_SIZES } from '@/lib/utils';
+
+/**
+ * Instagram → storefront sync (owner, Dec 2026). Jummi only posts on Instagram; the owner's home server reads the
+ * shop's posts (official Instagram API), works out name/price/sizes/colours from the caption and calls this endpoint
+ * to keep one product per post in step. Nothing here talks to Instagram except fetching the post's photo.
+ *
+ * Auth: `Authorization: Bearer <SYNC_SECRET>` (env var, set in Vercel). Not under /api/admin, so proxy.ts doesn't
+ * apply — the secret is the only guard, and this route can only touch products whose id starts with `ig-`.
+ *
+ *   GET  → { products: [{ id, igId, name, price, status, stock, img }] }  every Instagram-made product
+ *   POST { action: 'upsert', igId, name, collection, category, price, ... }  create or update the post's product
+ *   POST { action: 'status', igId, status }                                  active | soldout | draft (hidden)
+ */
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
+
+const PREFIX = 'ig-';
+const IMAGE_HOSTS = /(^|\.)(cdninstagram\.com|fbcdn\.net)$/i;   // Instagram's photo CDNs only (no open fetch)
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const IMAGE_TYPES: Record<string, string> = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
+
+function authorized(request: Request): boolean {
+  const secret = process.env.SYNC_SECRET || '';
+  if (secret.length < 32) return false;   // unset / weak secret → endpoint disabled
+  const got = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  const a = crypto.createHash('sha256').update(got).digest();
+  const b = crypto.createHash('sha256').update(secret).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+const igId = z.string().regex(/^\d{5,30}$/, 'Instagram media id');
+const imageUrl = z.string().url().refine((u) => {
+  try { const x = new URL(u); return x.protocol === 'https:' && IMAGE_HOSTS.test(x.hostname); } catch { return false; }
+}, 'Only Instagram image URLs');
+
+const upsertSchema = z.object({
+  action: z.literal('upsert'),
+  igId,
+  name: z.string().trim().min(1).max(120),
+  collection: z.string().trim().min(1),
+  category: z.string().trim().min(1),
+  price: z.number().int().positive().max(100000),
+  was: z.number().int().positive().max(100000).nullable().optional(),
+  colors: z.array(z.string().trim().min(1).max(40)).max(12).default([]),
+  sizes: z.array(z.enum(PRODUCT_SIZES as [string, ...string[]])).max(PRODUCT_SIZES.length).default([]),
+  description: z.string().trim().max(2000).default(''),
+  permalink: z.string().url().optional(),
+  imageUrl: imageUrl.optional(),            // fetched + stored only when the product is new or refreshImage is set
+  refreshImage: z.boolean().default(false),
+  status: z.enum(['active', 'soldout', 'draft']).optional(),   // omitted on update = keep (a sold-out stays sold out)
+  qtyPerVariant: z.number().int().min(1).max(50).default(3),   // stock given to each new colour/size combo
+});
+const statusSchema = z.object({ action: z.literal('status'), igId, status: z.enum(['active', 'soldout', 'draft']) });
+const bodySchema = z.discriminatedUnion('action', [upsertSchema, statusSchema]);
+
+async function storeImage(url: string, igMediaId: string): Promise<string> {
+  const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(20000) });
+  if (!res.ok) throw new SyncError(`Image download failed (${res.status})`);
+  const type = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  const ext = IMAGE_TYPES[type];
+  if (!ext) throw new SyncError(`Unexpected image type ${type || '(none)'}`);
+  const data = Buffer.from(await res.arrayBuffer());
+  if (data.length === 0 || data.length > MAX_IMAGE_BYTES) throw new SyncError('Image empty or too large');
+  const { url: stored } = await storage.put({ bucket: 'product', filename: `ig-${igMediaId}${ext}`, data, contentType: type });
+  return `url(${stored}) center/cover no-repeat`;
+}
+
+class SyncError extends Error {}
+
+export async function GET(request: Request) {
+  if (!authorized(request)) return fail('Unauthorized', 401);
+  try {
+    const rows = await prisma.product.findMany({
+      where: { id: { startsWith: PREFIX } },
+      include: { inventory: true },
+      orderBy: { id: 'asc' },
+    });
+    return ok({
+      products: rows.map((p) => ({
+        id: p.id, igId: p.id.slice(PREFIX.length), name: p.name, price: p.price, status: p.status,
+        stock: p.inventory.reduce((a, i) => a + i.qty, 0), img: p.img,
+      })),
+    });
+  } catch (err) {
+    return handleError(err);
+  }
+}
+
+export async function POST(request: Request) {
+  if (!authorized(request)) return fail('Unauthorized', 401);
+  try {
+    const body = bodySchema.parse(await request.json());
+    const id = PREFIX + body.igId;
+
+    if (body.action === 'status') {
+      const n = await prisma.product.updateMany({ where: { id }, data: { status: body.status } });
+      if (n.count === 0) return fail('Product not found', 404);
+      await audit('instagram-sync', 'product.status', id, { status: body.status });
+      revalidateTag('catalog', { expire: 0 });
+      return ok({ id, status: body.status });
+    }
+
+    const category = await prisma.category.findFirst({ where: { name: body.category, collectionKey: body.collection } });
+    if (!category) return fail(`Unknown collection/category ${body.collection}/${body.category}`, 400);
+    const location = await prisma.location.findFirst({ where: { isWebDefault: true } });
+    if (!location) return fail('No web-default stock location configured', 500);
+
+    const existing = await prisma.product.findUnique({ where: { id }, include: { inventory: true } });
+    let img = existing?.img || '';
+    if (body.imageUrl && (!existing || body.refreshImage || !img.startsWith('url('))) img = await storeImage(body.imageUrl, body.igId);
+    if (!img) return fail('A photo is needed for a new product', 400);
+
+    const descriptionSections = body.description || body.permalink
+      ? [{ id: 'ig', title: 'Details', body: [body.description, body.permalink ? `Instagram: ${body.permalink}` : ''].filter(Boolean).join('\n\n') }]
+      : [];
+    const fields = {
+      name: body.name, collection: body.collection, category: body.category, sub: '', price: body.price,
+      was: body.was ?? null, colors: body.colors, descriptionSections, img, showInWebStore: true,
+      ...(body.status ? { status: body.status } : existing ? {} : { status: 'active' as const }),
+    };
+
+    // Stock: each colour × size gets qtyPerVariant when that combo first appears. Existing rows are never reset
+    // (orders decrement them); "sold out" is a status, not a quantity.
+    const sizes = body.sizes.length ? body.sizes : [''];
+    const colors = body.colors.length ? body.colors : [''];
+    const have = new Set((existing?.inventory || []).filter((i) => i.locationId === location.id).map((i) => `${i.size}\n${i.color}`));
+
+    const saved = await prisma.$transaction(async (tx) => {
+      if (existing) await tx.product.update({ where: { id }, data: fields });
+      else await tx.product.create({ data: { id, ...fields, stock: 0, sizes: [], sizeStock: {} } });
+      for (const color of colors) {
+        for (const size of sizes) {
+          if (have.has(`${size}\n${color}`)) continue;
+          await tx.inventory.create({ data: { locationId: location.id, productId: id, size, color, qty: body.qtyPerVariant } });
+        }
+      }
+      // keep the legacy denormalised columns roughly in step (storefront derives stock from Inventory)
+      const inv = await tx.inventory.findMany({ where: { productId: id, locationId: location.id } });
+      const sizeStock: Record<string, number> = {};
+      for (const r of inv) if (r.size) sizeStock[r.size] = (sizeStock[r.size] ?? 0) + r.qty;
+      return tx.product.update({
+        where: { id },
+        data: { stock: inv.reduce((a, r) => a + r.qty, 0), sizeStock, sizes: Object.keys(sizeStock).filter((s) => sizeStock[s] > 0) },
+      });
+    });
+
+    await audit('instagram-sync', existing ? 'product.update' : 'product.create', id, { name: body.name, price: body.price });
+    revalidateTag('catalog', { expire: 0 });
+    return ok({ id, created: !existing, status: saved.status, img: saved.img }, existing ? 200 : 201);
+  } catch (err) {
+    if (err instanceof SyncError) return fail(err.message, 502);
+    return handleError(err);
+  }
+}
