@@ -79,8 +79,8 @@ export function HomeClient({ settings, collections, featured, accessories, testi
             </p>
             <div data-hero-reveal className="opacity-0 flex gap-[14px] mt-10 flex-wrap">
               {/* Sections are Tops / Pants / Shoes / Bags now (Dec 2026): the two hero buttons go to the first two */}
-              <Button href={collectionHref(collections[0]?.key ?? 'tops')} variant="primary" size="md" className="gap-[9px]">
-                Shop {(collections[0]?.label ?? 'Tops').toLowerCase()} <span>→</span>
+              <Button href="#just-in" variant="primary" size="md" className="gap-[9px]">
+                {copy.heroPrimaryCta} <span>→</span>
               </Button>
               {collections[1] && (
                 <Button href={collectionHref(collections[1].key)} variant="tertiary" size="md">
@@ -93,7 +93,7 @@ export function HomeClient({ settings, collections, featured, accessories, testi
       </section>
 
       {/* ── FEATURED DRESSES ── */}
-      <section className="max-w-[1180px] mx-auto px-5 sm:px-8 py-[64px]">
+      <section id="just-in" className="max-w-[1180px] mx-auto px-5 sm:px-8 py-[64px]">
         <div data-reveal className="text-center mb-12">
           <div className="inline-flex items-center gap-[9px] text-[12px] font-bold tracking-[.18em] uppercase text-rose-600 mb-3">
             <span className="w-[22px] h-px bg-rose-500" />{copy.featuredEyebrow}<span className="w-[22px] h-px bg-rose-500" />
