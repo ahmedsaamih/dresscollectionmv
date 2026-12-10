@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { audit, genId } from '@/lib/admin-guard';
 import { ok, fail, handleError } from '@/lib/http';
-import { storage } from '@/lib/storage';
+import { storage, r2KeyFromUrl, r2List, r2Delete } from '@/lib/storage';
 import { PRODUCT_SIZES } from '@/lib/utils';
 
 /**
@@ -19,6 +19,8 @@ import { PRODUCT_SIZES } from '@/lib/utils';
  *   POST { action: 'upsert', igId, name, collection, category, price, ... }  create or update the post's product
  *        (createCategory: true adds a missing category under an existing collection)
  *   POST { action: 'patch', igId, price?, name?, category?, collection? }   owner's quick edits from Telegram
+ *   POST { action: 'siteImage', slot: 'workshop', igId, imageUrl }   homepage studio photo from an Instagram group shot
+ *   POST { action: 'cleanup', dryRun, minAgeHours }   delete product/ + site/ photos nothing uses (R2 only)
  *   POST { action: 'status', igId, status }                                  active | soldout | draft (hidden)
  */
 
@@ -70,9 +72,13 @@ const patchSchema = z.object({
   collection: z.string().trim().min(1).optional(),
   category: z.string().trim().min(1).optional(),
 });
-const bodySchema = z.discriminatedUnion('action', [upsertSchema, statusSchema, patchSchema]);
+// homepage "studio" photo (brand-story section) from an Instagram group shot (owner, Dec 2026)
+const siteImageSchema = z.object({ action: z.literal('siteImage'), slot: z.literal('workshop'), igId, imageUrl });
+// delete product/ + site/ photos nothing points at any more (replaced / deleted products, old seed photos)
+const cleanupSchema = z.object({ action: z.literal('cleanup'), dryRun: z.boolean().default(true), minAgeHours: z.number().min(1).max(24 * 365).default(24) });
+const bodySchema = z.discriminatedUnion('action', [upsertSchema, statusSchema, patchSchema, siteImageSchema, cleanupSchema]);
 
-async function storeImage(url: string, igMediaId: string): Promise<string> {
+async function storeImage(url: string, igMediaId: string, bucket: 'product' | 'site' = 'product'): Promise<string> {
   const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(20000) });
   if (!res.ok) throw new SyncError(`Image download failed (${res.status})`);
   const type = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
@@ -80,7 +86,7 @@ async function storeImage(url: string, igMediaId: string): Promise<string> {
   if (!ext) throw new SyncError(`Unexpected image type ${type || '(none)'}`);
   const data = Buffer.from(await res.arrayBuffer());
   if (data.length === 0 || data.length > MAX_IMAGE_BYTES) throw new SyncError('Image empty or too large');
-  const { url: stored } = await storage.put({ bucket: 'product', filename: `ig-${igMediaId}${ext}`, data, contentType: type });
+  const { url: stored } = await storage.put({ bucket, filename: `ig-${igMediaId}${ext}`, data, contentType: type });
   return `url(${stored}) center/cover no-repeat`;
 }
 
@@ -109,7 +115,7 @@ export async function POST(request: Request) {
   if (!authorized(request)) return fail('Unauthorized', 401);
   try {
     const body = bodySchema.parse(await request.json());
-    const id = PREFIX + body.igId;
+    const id = PREFIX + ('igId' in body ? body.igId : '');
 
     if (body.action === 'status') {
       const n = await prisma.product.updateMany({ where: { id }, data: { status: body.status } });
@@ -117,6 +123,45 @@ export async function POST(request: Request) {
       await audit('instagram-sync', 'product.status', id, { status: body.status });
       revalidateTag('catalog', { expire: 0 });
       return ok({ id, status: body.status });
+    }
+
+    if (body.action === 'siteImage') {
+      const setting = await prisma.setting.findFirst();
+      if (!setting) return fail('No settings row', 500);
+      const css = await storeImage(body.imageUrl, body.igId, 'site');
+      const url = /url\((['"]?)(.*?)\1\)/.exec(css)![2];
+      await prisma.setting.update({ where: { id: setting.id }, data: { workshopImage: url } });
+      const old = r2KeyFromUrl(setting.workshopImage);
+      if (old && old !== r2KeyFromUrl(url)) await r2Delete([old]).catch(() => 0);   // replaced → the old photo goes
+      await audit('instagram-sync', 'settings.workshopImage', setting.id, { igId: body.igId });
+      revalidateTag('catalog', { expire: 0 });
+      return ok({ workshopImage: url });
+    }
+
+    if (body.action === 'cleanup') {
+      const [products, items, setting] = await Promise.all([
+        prisma.product.findMany({ select: { img: true, colorImages: true } }),
+        prisma.orderItem.findMany({ select: { img: true } }),
+        prisma.setting.findFirst(),
+      ]);
+      const used = new Set<string>();
+      const add = (v: unknown) => { const k = r2KeyFromUrl(typeof v === 'string' ? v : null); if (k) used.add(k); };
+      for (const p of products) { add(p.img); for (const v of Object.values((p.colorImages as Record<string, string>) ?? {})) add(v); }
+      for (const i of items) add(i.img);
+      if (setting) {
+        for (const v of [setting.heroImage, setting.workshopImage, setting.categoryReadyImage, setting.categoryCustomImage, setting.categoryCasualImage, setting.categoryAccessoriesImage]) add(v);
+        for (const v of ((setting.heroImages as string[] | null) ?? [])) add(v);
+        // any of our photo URLs written into the editable storefront text also counts as used
+        for (const m of JSON.stringify(setting.storefrontCopy ?? {}).matchAll(/https?:[^"\s)]+/g)) add(m[0]);
+      }
+      const listed = [...((await r2List('product/')) ?? []), ...((await r2List('site/')) ?? [])];
+      const cutoff = Date.now() - body.minAgeHours * 3600e3;
+      const unused = listed.filter((o) => !used.has(o.key) && o.modified < cutoff);
+      const deleted = body.dryRun ? 0 : await r2Delete(unused.map((o) => o.key));
+      if (!body.dryRun && deleted) await audit('instagram-sync', 'storage.cleanup', undefined, { deleted });
+      const mb = (n: number) => Math.round(n / 1e5) / 10;
+      return ok({ dryRun: body.dryRun, stored: listed.length, storedMB: mb(listed.reduce((a, o) => a + o.size, 0)), unused: unused.length,
+        unusedMB: mb(unused.reduce((a, o) => a + o.size, 0)), deleted, unusedKeys: unused.slice(0, 50).map((o) => o.key) });
     }
 
     if (body.action === 'patch') {
@@ -147,7 +192,11 @@ export async function POST(request: Request) {
 
     const existing = await prisma.product.findUnique({ where: { id }, include: { inventory: true } });
     let img = existing?.img || '';
-    if (body.imageUrl && (!existing || body.refreshImage || !img.startsWith('url('))) img = await storeImage(body.imageUrl, body.igId);
+    let replacedKey: string | null = null;
+    if (body.imageUrl && (!existing || body.refreshImage || !img.startsWith('url('))) {
+      replacedKey = r2KeyFromUrl(existing?.img);
+      img = await storeImage(body.imageUrl, body.igId);
+    }
     if (!img) return fail('A photo is needed for a new product', 400);
 
     const descriptionSections = body.description || body.permalink
@@ -184,6 +233,7 @@ export async function POST(request: Request) {
       });
     });
 
+    if (replacedKey && replacedKey !== r2KeyFromUrl(img)) await r2Delete([replacedKey]).catch(() => 0);   // don't keep the old photo
     await audit('instagram-sync', existing ? 'product.update' : 'product.create', id, { name: body.name, price: body.price });
     revalidateTag('catalog', { expire: 0 });
     return ok({ id, created: !existing, status: saved.status, img: saved.img }, existing ? 200 : 201);

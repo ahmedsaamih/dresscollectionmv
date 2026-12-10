@@ -2,7 +2,7 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { put as blobPut } from '@vercel/blob';
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from '@aws-sdk/client-s3';
 
 /**
  * Storage abstraction with pluggable drivers, selected per bucket.
@@ -127,4 +127,52 @@ export async function readStored(bucket: string, name: string): Promise<Buffer |
   } catch {
     return null;
   }
+}
+
+// ── Housekeeping for the R2 product/ and site/ photos (Instagram sync, Dec 2026) ─────────────────────────────
+// Only R2 is cleaned (production storage). Receipts / PDFs (receipt/, pdf/) are never listed or touched here.
+
+export interface StoredObject { key: string; size: number; modified: number }
+
+function r2(): { client: S3Client; bucket: string; base: string } | null {
+  const accountId = process.env.R2_ACCOUNT_ID, accessKeyId = process.env.R2_ACCESS_KEY_ID, secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
+  const bucket = process.env.R2_BUCKET, base = (process.env.R2_PUBLIC_BASE_URL || '').replace(/\/$/, '');
+  if (!accountId || !accessKeyId || !secretAccessKey || !bucket || !base) return null;
+  return { client: new S3Client({ region: 'auto', endpoint: `https://${accountId}.r2.cloudflarestorage.com`, credentials: { accessKeyId, secretAccessKey } }), bucket, base };
+}
+
+/** The R2 object key behind one of our public URLs (or a `url(...)` CSS value), else null. */
+export function r2KeyFromUrl(value: string | null | undefined): string | null {
+  const base = (process.env.R2_PUBLIC_BASE_URL || '').replace(/\/$/, '');
+  if (!value || !base) return null;
+  const m = /url\((['"]?)(.*?)\1\)/i.exec(value);
+  const url = m ? m[2] : value;
+  return url.startsWith(base + '/') ? decodeURIComponent(url.slice(base.length + 1).split('?')[0]) : null;
+}
+
+export async function r2List(prefix: 'product/' | 'site/'): Promise<StoredObject[] | null> {
+  const c = r2();
+  if (!c) return null;
+  const out: StoredObject[] = [];
+  let token: string | undefined;
+  do {
+    const r = await c.client.send(new ListObjectsV2Command({ Bucket: c.bucket, Prefix: prefix, ContinuationToken: token }));
+    for (const o of r.Contents ?? []) if (o.Key) out.push({ key: o.Key, size: o.Size ?? 0, modified: o.LastModified ? o.LastModified.getTime() : 0 });
+    token = r.IsTruncated ? r.NextContinuationToken : undefined;
+  } while (token);
+  return out;
+}
+
+/** Deletes product/ and site/ objects only (anything else is refused). Returns how many were deleted. */
+export async function r2Delete(keys: string[]): Promise<number> {
+  const c = r2();
+  const safe = keys.filter((k) => /^(product|site)\/[^/]+$/.test(k));
+  if (!c || !safe.length) return 0;
+  let n = 0;
+  for (let i = 0; i < safe.length; i += 1000) {
+    const chunk = safe.slice(i, i + 1000);
+    const r = await c.client.send(new DeleteObjectsCommand({ Bucket: c.bucket, Delete: { Objects: chunk.map((Key) => ({ Key })), Quiet: true } }));
+    n += chunk.length - (r.Errors?.length ?? 0);
+  }
+  return n;
 }
