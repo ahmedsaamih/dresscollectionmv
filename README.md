@@ -2,6 +2,8 @@
 
 > **Tech stack:** Next.js (App Router) · TypeScript · Tailwind CSS · Prisma (PostgreSQL) · GSAP
 
+> **Since Dec 2026 products come from Instagram and orders happen in Instagram DMs — see [docs/INSTAGRAM.md](docs/INSTAGRAM.md)** (switches in `lib/site.ts`, the `/api/sync/instagram` endpoint, the 12-function limit).
+
 Dress Collection is an online-only womenswear boutique — no physical store, delivery across the Maldives. Customers browse New Arrivals, Casual Dresses, Party & Occasion and Accessories, add to cart, and check out with guest checkout (manual bank-transfer payment). A full CMS admin panel manages catalog, inventory, orders and settings.
 
 ---
