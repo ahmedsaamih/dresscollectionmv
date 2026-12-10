@@ -70,6 +70,7 @@ export function ProductDetailClient({ settings, collections, product, chart, rel
   // iPhone/iPad in Safari/Chrome → the Instagram app's own link (profile); inside Instagram's in-app browser, Android and
   // computers → ig.me (opens the chat). Decided after mount so server and first client render match.
   const [igApp, setIgApp] = useState(false);
+  const [igSheet, setIgSheet] = useState<null | { text: string; copied: boolean }>(null);   // "copied" panel
   useEffect(() => {
     const ua = navigator.userAgent || '';
     const ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
@@ -181,29 +182,32 @@ export function ProductDetailClient({ settings, collections, product, chart, rel
       postLink,
     ].filter(Boolean).join('\n');
   };
-  // Runs on the tap of a real link to ig.me (no script redirect): iPhones only hand a link to the Instagram APP when the
-  // customer taps it directly — a JavaScript redirect opened instagram.com in the browser instead (owner, 10 Dec).
-  // So: copy synchronously inside the tap, then let the link do the navigation.
-  const copyOrder = () => {
-    const text = orderMessage();
+  // Two steps (owner, 10 Dec: "the customer doesn't know if the message was copied"):
+  //  1. "Order on Instagram" copies the message (inside the tap) and opens a panel that SAYS it was copied and shows it.
+  //  2. The panel's "Open Instagram" is a real link the customer taps — iPhones only hand a tapped link to the app.
+  const copyText = (text: string) => {
     let copied = false;
-    try {   // synchronous copy first — the page may be left right after this tap
+    try {
       const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.top = '-1000px';
       document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length); copied = document.execCommand('copy'); ta.remove();
     } catch { /* ignore */ }
-    try { navigator.clipboard?.writeText(text).catch(() => {}); copied = copied || !!navigator.clipboard; } catch { /* ignore */ }
-    if (igApp) {
-      setIgNote(copied ? 'Message copied — in Instagram tap “Message”, paste and send.' : text);
-      // app not installed → the scheme link does nothing and the page stays visible: go to Instagram on the web instead
-      // (Safari's "Open in Instagram?" prompt blurs the page — that also cancels the fallback)
-      const t = setTimeout(() => { if (document.visibilityState === 'visible' && document.hasFocus()) window.location.href = INSTAGRAM_DM_URL; }, 2500);
-      const stop = () => clearTimeout(t);
-      document.addEventListener('visibilitychange', stop, { once: true });
-      window.addEventListener('blur', stop, { once: true });
-      window.addEventListener('pagehide', stop, { once: true });
-    } else {
-      setIgNote(copied ? 'Message copied — paste it in the chat and tap send.' : text);
-    }
+    try { if (navigator.clipboard?.writeText) { navigator.clipboard.writeText(text).catch(() => {}); copied = true; } } catch { /* ignore */ }
+    return copied;
+  };
+  const copyOrder = () => {
+    const text = orderMessage();
+    setIgSheet({ text, copied: copyText(text) });
+    setIgNote(null);
+  };
+  const openInstagram = () => {
+    if (!igApp) return;   // ig.me link just navigates
+    // app not installed → the instagram:// link does nothing and the page stays visible: go to Instagram on the web
+    // (Safari's "Open in Instagram?" prompt blurs the page — that cancels the fallback too)
+    const t = setTimeout(() => { if (document.visibilityState === 'visible' && document.hasFocus()) window.location.href = INSTAGRAM_DM_URL; }, 2500);
+    const stop = () => clearTimeout(t);
+    document.addEventListener('visibilitychange', stop, { once: true });
+    window.addEventListener('blur', stop, { once: true });
+    window.addEventListener('pagehide', stop, { once: true });
   };
   const orderLabel = noStockForColor ? 'Out of Stock' : 'Order on Instagram';
 
@@ -408,7 +412,7 @@ export function ProductDetailClient({ settings, collections, product, chart, rel
                 );
               })()}
               {ORDER_VIA_INSTAGRAM && !noStockForColor ? (
-                <Button href={igApp ? INSTAGRAM_APP_PROFILE_URL : INSTAGRAM_DM_URL} onClick={copyOrder} className="flex-1">{orderLabel}</Button>
+                <Button onClick={copyOrder} className="flex-1">{orderLabel}</Button>
               ) : (
                 <Button onClick={addToCart} disabled={noStockForColor} className="flex-1">
                   {ORDER_VIA_INSTAGRAM ? orderLabel : addToCartLabel}
@@ -418,7 +422,7 @@ export function ProductDetailClient({ settings, collections, product, chart, rel
 
             {ORDER_VIA_INSTAGRAM && (
               <div className="mt-3 text-[12.5px] leading-[1.5] text-sub whitespace-pre-line" role="status" aria-live="polite">
-                {igNote ?? 'Orders are taken in Instagram messages — the button copies your order and opens our chat.'}
+                {igNote ?? 'Orders are taken in Instagram messages — the button copies your order for you to send us.'}
               </div>
             )}
 
@@ -494,13 +498,40 @@ export function ProductDetailClient({ settings, collections, product, chart, rel
           </div>
         </div>
         {ORDER_VIA_INSTAGRAM && !noStockForColor ? (
-          <Button size="sm" href={igApp ? INSTAGRAM_APP_PROFILE_URL : INSTAGRAM_DM_URL} onClick={copyOrder} className="flex-1">{orderLabel}</Button>
+          <Button size="sm" onClick={copyOrder} className="flex-1">{orderLabel}</Button>
         ) : (
           <Button size="sm" onClick={addToCart} disabled={noStockForColor} className="flex-1">
             {ORDER_VIA_INSTAGRAM ? orderLabel : addToCartLabelCompact}
           </Button>
         )}
       </div>
+
+      {igSheet && (
+        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-[rgba(20,12,8,.45)]" onClick={() => setIgSheet(null)}>
+          <div role="dialog" aria-modal="true" aria-labelledby="ig-sheet-title"
+            className="w-full sm:max-w-[420px] bg-page rounded-t-[18px] sm:rounded-[14px] p-5 pb-7 shadow-rose-lg"
+            onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3">
+              <div id="ig-sheet-title" className="font-bold text-[17px] text-body flex items-center gap-2">
+                {igSheet.copied ? <><Check size={20} strokeWidth={3} className="text-[#2e7d4f]" /> Order message copied</> : 'Copy your order message'}
+              </div>
+              <button onClick={() => setIgSheet(null)} aria-label="Close" className="border-none bg-transparent text-muted text-[22px] leading-none cursor-pointer px-1">×</button>
+            </div>
+            <div className="mt-3 text-[13px] leading-[1.55] text-body whitespace-pre-wrap break-words bg-surface border border-[rgba(43,28,18,.1)] rounded-[10px] p-3 select-all">{igSheet.text}</div>
+            <ol className="mt-3 text-[13px] leading-[1.6] text-sub pl-5 list-decimal">
+              <li>Tap <b>Open Instagram</b></li>
+              {igApp && <li>Tap <b>Message</b> on our profile</li>}
+              <li>Press and hold in the message box → <b>Paste</b> → send</li>
+            </ol>
+            <div className="mt-4 flex flex-col gap-2">
+              <Button href={igApp ? INSTAGRAM_APP_PROFILE_URL : INSTAGRAM_DM_URL} onClick={openInstagram} className="w-full">Open Instagram</Button>
+              <Button variant="secondary" onClick={() => setIgSheet({ ...igSheet, copied: copyText(igSheet.text) })} className="w-full">
+                {igSheet.copied ? 'Copy again' : 'Copy message'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {toast && (
         <Toast
