@@ -19,5 +19,8 @@ export const SHOW_RATINGS = false;
 export const ORDER_VIA_INSTAGRAM = true;
 export const INSTAGRAM_HANDLE = 'dresscollection_mv';
 export const INSTAGRAM_DM_URL = `https://ig.me/m/${INSTAGRAM_HANDLE}`;
+// iPhone Safari doesn't hand ig.me links to the Instagram app (owner tested, 10 Dec) — the app's own scheme does,
+// but it can only open the profile (the customer then taps Message).
+export const INSTAGRAM_APP_PROFILE_URL = `instagram://user?username=${INSTAGRAM_HANDLE}`;
 
 export const SITE_URL = (process.env.APP_URL || 'http://localhost:3000').replace(/\/+$/, '');

@@ -14,7 +14,7 @@ import { formatMVR, productColorHex, LOW_STOCK_THRESHOLD, STOCK_BAR_MAX } from '
 import { collectionHref } from '@/lib/collection-paths';
 import { Store, Home, Undo2, Check } from 'lucide-react';
 import { StarRating } from '@/components/StarRating';
-import { SHOW_RATINGS, ORDER_VIA_INSTAGRAM, INSTAGRAM_DM_URL, SITE_URL } from '@/lib/site';
+import { SHOW_RATINGS, ORDER_VIA_INSTAGRAM, INSTAGRAM_DM_URL, INSTAGRAM_APP_PROFILE_URL, SITE_URL } from '@/lib/site';
 import { ProductCard } from '@/components/ProductCard';
 import type { Product, StoreSetting, StoreCollection, SizeChart } from '@/lib/types';
 
@@ -67,6 +67,14 @@ export function ProductDetailClient({ settings, collections, product, chart, rel
   const [openAcc, setOpenAcc] = useState(0);
   const [sizeError, setSizeError] = useState(false);
   const [igNote, setIgNote] = useState<string | null>(null);   // Order on Instagram status line
+  // iPhone/iPad in Safari/Chrome → the Instagram app's own link (profile); inside Instagram's in-app browser, Android and
+  // computers → ig.me (opens the chat). Decided after mount so server and first client render match.
+  const [igApp, setIgApp] = useState(false);
+  useEffect(() => {
+    const ua = navigator.userAgent || '';
+    const ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    setIgApp(ios && !/Instagram/i.test(ua));
+  }, []);
   const [toast, setToast]     = useState(false);
   const [justAdded, setJustAdded] = useState(false);
 
@@ -184,7 +192,18 @@ export function ProductDetailClient({ settings, collections, product, chart, rel
       document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length); copied = document.execCommand('copy'); ta.remove();
     } catch { /* ignore */ }
     try { navigator.clipboard?.writeText(text).catch(() => {}); copied = copied || !!navigator.clipboard; } catch { /* ignore */ }
-    setIgNote(copied ? 'Message copied — paste it in the chat and tap send.' : text);
+    if (igApp) {
+      setIgNote(copied ? 'Message copied — in Instagram tap “Message”, paste and send.' : text);
+      // app not installed → the scheme link does nothing and the page stays visible: go to Instagram on the web instead
+      // (Safari's "Open in Instagram?" prompt blurs the page — that also cancels the fallback)
+      const t = setTimeout(() => { if (document.visibilityState === 'visible' && document.hasFocus()) window.location.href = INSTAGRAM_DM_URL; }, 2500);
+      const stop = () => clearTimeout(t);
+      document.addEventListener('visibilitychange', stop, { once: true });
+      window.addEventListener('blur', stop, { once: true });
+      window.addEventListener('pagehide', stop, { once: true });
+    } else {
+      setIgNote(copied ? 'Message copied — paste it in the chat and tap send.' : text);
+    }
   };
   const orderLabel = noStockForColor ? 'Out of Stock' : 'Order on Instagram';
 
@@ -389,7 +408,7 @@ export function ProductDetailClient({ settings, collections, product, chart, rel
                 );
               })()}
               {ORDER_VIA_INSTAGRAM && !noStockForColor ? (
-                <Button href={INSTAGRAM_DM_URL} onClick={copyOrder} className="flex-1">{orderLabel}</Button>
+                <Button href={igApp ? INSTAGRAM_APP_PROFILE_URL : INSTAGRAM_DM_URL} onClick={copyOrder} className="flex-1">{orderLabel}</Button>
               ) : (
                 <Button onClick={addToCart} disabled={noStockForColor} className="flex-1">
                   {ORDER_VIA_INSTAGRAM ? orderLabel : addToCartLabel}
@@ -475,7 +494,7 @@ export function ProductDetailClient({ settings, collections, product, chart, rel
           </div>
         </div>
         {ORDER_VIA_INSTAGRAM && !noStockForColor ? (
-          <Button size="sm" href={INSTAGRAM_DM_URL} onClick={copyOrder} className="flex-1">{orderLabel}</Button>
+          <Button size="sm" href={igApp ? INSTAGRAM_APP_PROFILE_URL : INSTAGRAM_DM_URL} onClick={copyOrder} className="flex-1">{orderLabel}</Button>
         ) : (
           <Button size="sm" onClick={addToCart} disabled={noStockForColor} className="flex-1">
             {ORDER_VIA_INSTAGRAM ? orderLabel : addToCartLabelCompact}
