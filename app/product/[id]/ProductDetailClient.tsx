@@ -173,20 +173,18 @@ export function ProductDetailClient({ settings, collections, product, chart, rel
       postLink,
     ].filter(Boolean).join('\n');
   };
-  const orderOnInstagram = () => {
+  // Runs on the tap of a real link to ig.me (no script redirect): iPhones only hand a link to the Instagram APP when the
+  // customer taps it directly — a JavaScript redirect opened instagram.com in the browser instead (owner, 10 Dec).
+  // So: copy synchronously inside the tap, then let the link do the navigation.
+  const copyOrder = () => {
     const text = orderMessage();
     let copied = false;
-    try {
-      if (navigator.clipboard?.writeText) { navigator.clipboard.writeText(text).catch(() => {}); copied = true; }
+    try {   // synchronous copy first — the page may be left right after this tap
+      const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.top = '-1000px';
+      document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length); copied = document.execCommand('copy'); ta.remove();
     } catch { /* ignore */ }
-    if (!copied) {   // old browsers: hidden textarea + execCommand
-      try {
-        const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-        document.body.appendChild(ta); ta.select(); copied = document.execCommand('copy'); ta.remove();
-      } catch { /* ignore */ }
-    }
+    try { navigator.clipboard?.writeText(text).catch(() => {}); copied = copied || !!navigator.clipboard; } catch { /* ignore */ }
     setIgNote(copied ? 'Message copied — paste it in the chat and tap send.' : text);
-    setTimeout(() => { window.location.href = INSTAGRAM_DM_URL; }, copied ? 1400 : 4000);
   };
   const orderLabel = noStockForColor ? 'Out of Stock' : 'Order on Instagram';
 
@@ -390,9 +388,13 @@ export function ProductDetailClient({ settings, collections, product, chart, rel
                   </div>
                 );
               })()}
-              <Button onClick={ORDER_VIA_INSTAGRAM ? orderOnInstagram : addToCart} disabled={noStockForColor} className="flex-1">
-                {ORDER_VIA_INSTAGRAM ? orderLabel : addToCartLabel}
-              </Button>
+              {ORDER_VIA_INSTAGRAM && !noStockForColor ? (
+                <Button href={INSTAGRAM_DM_URL} onClick={copyOrder} className="flex-1">{orderLabel}</Button>
+              ) : (
+                <Button onClick={addToCart} disabled={noStockForColor} className="flex-1">
+                  {ORDER_VIA_INSTAGRAM ? orderLabel : addToCartLabel}
+                </Button>
+              )}
             </div>
 
             {ORDER_VIA_INSTAGRAM && (
@@ -472,9 +474,13 @@ export function ProductDetailClient({ settings, collections, product, chart, rel
             {formatMVR(lineTotal)}
           </div>
         </div>
-        <Button size="sm" onClick={ORDER_VIA_INSTAGRAM ? orderOnInstagram : addToCart} disabled={noStockForColor} className="flex-1">
-          {ORDER_VIA_INSTAGRAM ? orderLabel : addToCartLabelCompact}
-        </Button>
+        {ORDER_VIA_INSTAGRAM && !noStockForColor ? (
+          <Button size="sm" href={INSTAGRAM_DM_URL} onClick={copyOrder} className="flex-1">{orderLabel}</Button>
+        ) : (
+          <Button size="sm" onClick={addToCart} disabled={noStockForColor} className="flex-1">
+            {ORDER_VIA_INSTAGRAM ? orderLabel : addToCartLabelCompact}
+          </Button>
+        )}
       </div>
 
       {toast && (
