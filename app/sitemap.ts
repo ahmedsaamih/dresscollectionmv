@@ -15,9 +15,6 @@ const STATIC_ROUTES: Array<{
   priority: number;
 }> = [
   { path: '/', changeFrequency: 'daily', priority: 1 },
-  { path: '/ready-made', changeFrequency: 'daily', priority: 0.9 },
-  { path: '/casual-wear', changeFrequency: 'daily', priority: 0.9 },
-  { path: '/accessories', changeFrequency: 'daily', priority: 0.9 },
   ...(SHOW_RATINGS ? [{ path: '/reviews', changeFrequency: 'weekly' as const, priority: 0.5 }] : []),
   { path: '/about', changeFrequency: 'monthly', priority: 0.5 },
   { path: '/contact', changeFrequency: 'monthly', priority: 0.5 },

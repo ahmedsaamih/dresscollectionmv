@@ -98,7 +98,7 @@ export default function AboutPage() {
         <div className="text-center bg-surface rounded-[20px] py-[52px] px-8">
           <h2 className="font-archivo-narrow font-bold text-[30px]">Ready to find your next dress?</h2>
           <div className="flex gap-3 justify-center mt-[22px] flex-wrap">
-            <Link href="/ready-made" className="no-underline bg-rose-500 text-[#200612] font-extrabold text-[14px] px-[26px] py-[14px] rounded-xl hover:brightness-105 transition-all">Shop new arrivals</Link>
+            <Link href="/tops" className="no-underline bg-rose-500 text-[#200612] font-extrabold text-[14px] px-[26px] py-[14px] rounded-xl hover:brightness-105 transition-all">Shop tops</Link>
             <Link href="/contact" className="no-underline border border-[rgba(0,0,0,.16)] text-body font-bold text-[14px] px-[26px] py-[14px] rounded-xl hover:border-[rgba(0,0,0,.3)] transition-colors">Talk to us</Link>
           </div>
         </div>

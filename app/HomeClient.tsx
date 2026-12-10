@@ -34,9 +34,10 @@ interface HomeClientProps {
   featured: Product[];
   accessories: Product[];
   testimonials: Testimonial[];
+  tileImages?: Record<string, string>;
 }
 
-export function HomeClient({ settings, collections, featured, accessories, testimonials }: HomeClientProps) {
+export function HomeClient({ settings, collections, featured, accessories, testimonials, tileImages = {} }: HomeClientProps) {
   const copy = settings.storefrontCopy.homepageNavigation;
   const viewOptionsLabel = settings.storefrontCopy.productCatalog.viewOptionsLabel;
   useReveal();
@@ -77,12 +78,15 @@ export function HomeClient({ settings, collections, featured, accessories, testi
               {settings.heroSub}
             </p>
             <div data-hero-reveal className="opacity-0 flex gap-[14px] mt-10 flex-wrap">
-              <Button href="/ready-made" variant="primary" size="md" className="gap-[9px]">
-                {copy.heroPrimaryCta} <span>→</span>
+              {/* Sections are Tops / Pants / Shoes / Bags now (Dec 2026): the two hero buttons go to the first two */}
+              <Button href={collectionHref(collections[0]?.key ?? 'tops')} variant="primary" size="md" className="gap-[9px]">
+                Shop {(collections[0]?.label ?? 'Tops').toLowerCase()} <span>→</span>
               </Button>
-              <Button href="/casual-wear" variant="tertiary" size="md">
-                {copy.heroSecondaryCta}
-              </Button>
+              {collections[1] && (
+                <Button href={collectionHref(collections[1].key)} variant="tertiary" size="md">
+                  Shop {collections[1].label.toLowerCase()}
+                </Button>
+              )}
             </div>
           </div>
         </div>
@@ -104,7 +108,7 @@ export function HomeClient({ settings, collections, featured, accessories, testi
           ))}
         </div>
         <div className="text-center mt-14">
-          <Button href="/ready-made" variant="tertiary" size="md">
+          <Button href={collectionHref(collections[0]?.key ?? 'tops')} variant="tertiary" size="md">
             {copy.featuredViewAll} →
           </Button>
         </div>
@@ -118,7 +122,7 @@ export function HomeClient({ settings, collections, featured, accessories, testi
             title: col.label,
             href: collectionHref(col.key),
             icon: CATEGORY_ICONS[col.key] ?? CATEGORY_ICONS.default,
-            img: categoryTileImage(settings, col.key),
+            img: categoryTileImage(settings, col.key) || tileImages[col.key] || '',
           })).map((c) => {
             const hasImg = !!c.img;
             return (
@@ -141,11 +145,12 @@ export function HomeClient({ settings, collections, featured, accessories, testi
         </div>
       </section>
 
-      {/* ── ACCESSORIES ── */}
+      {/* ── ACCESSORIES ── (shoes + bags; hidden when there are none) */}
+      {accessories.length > 0 && (
       <section className="max-w-[1180px] mx-auto px-5 sm:px-8 py-[48px] border-t border-[rgba(43,28,18,.07)]">
         <div className="flex items-center justify-between mb-8">
           <h2 className="font-playfair font-semibold text-[24px] tracking-[.01em]">{copy.accessoriesTitle}</h2>
-          <Link href="/accessories" className="no-underline text-[12px] font-bold uppercase tracking-[.06em] text-rose-700">{copy.accessoriesCta} →</Link>
+          <Link href={collectionHref(accessories[0]?.collection ?? 'shoes')} className="no-underline text-[12px] font-bold uppercase tracking-[.06em] text-rose-700">{copy.accessoriesCta} →</Link>
         </div>
         <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-x-[18px] gap-y-[30px]">
           {accessories.map((a) => (
@@ -155,6 +160,7 @@ export function HomeClient({ settings, collections, featured, accessories, testi
           ))}
         </div>
       </section>
+      )}
 
       {SHOW_RATINGS && testimonials.length > 0 && (
         <section className="max-w-[1180px] mx-auto px-5 sm:px-8 py-[64px] border-t border-[rgba(43,28,18,.07)]">

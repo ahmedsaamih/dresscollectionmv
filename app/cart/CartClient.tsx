@@ -34,7 +34,7 @@ export function CartClient({ settings, collections, products }: CartClientProps)
   const [showUpsell, setShowUpsell] = useState(false);
 
   const accessories = products
-    .filter(p => p.collection === 'accessories' && p.status !== 'soldout')
+    .filter(p => (p.collection === 'shoes' || p.collection === 'bags') && p.status !== 'soldout')
     .slice(0, 4);
 
   // Real per-size stock for a fixed cart line, matched by sku (= product id) —
@@ -91,8 +91,8 @@ export function CartClient({ settings, collections, products }: CartClientProps)
             <div className="font-bold text-[20px] mt-[18px]">{copy.cartEmptyTitle}</div>
             <div className="text-[13.5px] text-[#705260] mt-[7px] max-w-[380px] mx-auto leading-[1.55]">{copy.cartEmptyBody}</div>
             <div className="flex gap-3 justify-center mt-[22px] flex-wrap">
-              <Button size="xs" href="/ready-made">{copy.shopReadyCta}</Button>
-              <Button variant="secondary" size="xs" href="/casual-wear">Shop casual dresses</Button>
+              <Button size="xs" href="/tops">{copy.shopReadyCta}</Button>
+              <Button variant="secondary" size="xs" href="/pants">Shop pants</Button>
             </div>
           </div>
         )}
@@ -166,7 +166,7 @@ export function CartClient({ settings, collections, products }: CartClientProps)
                 <div className="text-center mt-[11px] text-[11px] text-muted">{copy.noCardCartNote}</div>
               </div>
 
-              <Link href="/ready-made" className="text-center no-underline text-[12.5px] text-muted hover:text-rose-700">← Continue shopping</Link>
+              <Link href="/tops" className="text-center no-underline text-[12.5px] text-muted hover:text-rose-700">← Continue shopping</Link>
             </aside>
           </div>
         )}

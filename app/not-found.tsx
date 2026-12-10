@@ -22,7 +22,7 @@ export default function NotFound() {
             <Link href="/" className="no-underline bg-rose-500 text-[#200612] font-extrabold text-[14px] px-6 py-[13px] rounded-xl hover:brightness-105 transition-all">
               Back to home
             </Link>
-            <Link href="/ready-made" className="no-underline border border-[rgba(0,0,0,.16)] text-body font-bold text-[14px] px-6 py-[13px] rounded-xl hover:border-[rgba(0,0,0,.3)] transition-colors">
+            <Link href="/tops" className="no-underline border border-[rgba(0,0,0,.16)] text-body font-bold text-[14px] px-6 py-[13px] rounded-xl hover:border-[rgba(0,0,0,.3)] transition-colors">
               Shop new arrivals
             </Link>
           </div>

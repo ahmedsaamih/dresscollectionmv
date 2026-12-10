@@ -102,7 +102,7 @@ export function ProductDetailClient({ settings, collections, product, chart, rel
           <div className="text-center py-20">
             <div className="font-playfair font-semibold text-[28px]">Product not found</div>
             <div className="text-[13.5px] text-sub mt-2">It may have been removed or the link is out of date.</div>
-            <Button href="/ready-made" variant="primary" size="md" className="mt-6">Browse Ready-Made</Button>
+            <Button href="/tops" variant="primary" size="md" className="mt-6">Browse Tops</Button>
           </div>
         </div>
         <Footer tagline={settings.tagline} collections={collections} navCopy={navCopy} paymentCopy={depositCopy} />

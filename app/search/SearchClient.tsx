@@ -47,8 +47,8 @@ function SearchResults() {
           <div className="font-bold text-[19px]">No matches for “{q}”</div>
           <div className="text-[13.5px] text-[#705260] mt-[7px]">Try a different term, or browse the collections.</div>
           <div className="flex gap-3 justify-center mt-[18px] flex-wrap">
-            <Link href="/ready-made" className="no-underline bg-rose-500 text-[#200612] font-extrabold uppercase tracking-[.06em] text-[12px] px-[20px] py-[12px] rounded-full">New Arrivals</Link>
-            <Link href="/casual-wear" className="no-underline border border-[rgba(0,0,0,.16)] text-body font-bold uppercase tracking-[.06em] text-[12px] px-[20px] py-[12px] rounded-full">Casual Dresses</Link>
+            <Link href="/tops" className="no-underline bg-rose-500 text-[#200612] font-extrabold uppercase tracking-[.06em] text-[12px] px-[20px] py-[12px] rounded-full">Tops</Link>
+            <Link href="/pants" className="no-underline border border-[rgba(0,0,0,.16)] text-body font-bold uppercase tracking-[.06em] text-[12px] px-[20px] py-[12px] rounded-full">Pants</Link>
           </div>
         </div>
       ) : null}

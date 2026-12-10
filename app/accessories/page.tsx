@@ -1,3 +1,4 @@
+import { permanentRedirect } from 'next/navigation';
 import React from 'react';
 import type { Metadata } from 'next';
 import { getCatalog } from '@/lib/catalog';
@@ -14,6 +15,7 @@ export const metadata: Metadata = {
 };
 
 export default async function AccessoriesPage() {
+  permanentRedirect('/shoes');   // old section — the shop is Tops / Pants / Shoes / Bags since Dec 2026
   const { settings, collections, products, sizeCharts } = await getCatalog();
   const filtered = products.filter(p => p.collection === 'accessories');
   const colMeta = collections.find(c => c.key === 'accessories');
