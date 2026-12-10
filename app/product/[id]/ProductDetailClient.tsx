@@ -14,7 +14,7 @@ import { formatMVR, productColorHex, LOW_STOCK_THRESHOLD, STOCK_BAR_MAX } from '
 import { collectionHref } from '@/lib/collection-paths';
 import { Store, Home, Undo2, Check } from 'lucide-react';
 import { StarRating } from '@/components/StarRating';
-import { SHOW_RATINGS } from '@/lib/site';
+import { SHOW_RATINGS, ORDER_VIA_INSTAGRAM, INSTAGRAM_DM_URL, SITE_URL } from '@/lib/site';
 import { ProductCard } from '@/components/ProductCard';
 import type { Product, StoreSetting, StoreCollection, SizeChart } from '@/lib/types';
 
@@ -66,6 +66,7 @@ export function ProductDetailClient({ settings, collections, product, chart, rel
   const [activeImg, setActiveImg] = useState(product?.img ?? '');
   const [openAcc, setOpenAcc] = useState(0);
   const [sizeError, setSizeError] = useState(false);
+  const [igNote, setIgNote] = useState<string | null>(null);   // Order on Instagram status line
   const [toast, setToast]     = useState(false);
   const [justAdded, setJustAdded] = useState(false);
 
@@ -151,6 +152,43 @@ export function ProductDetailClient({ settings, collections, product, chart, rel
     setJustAdded(true);
     setTimeout(() => setJustAdded(false), 1100);
   };
+
+  // ── Order on Instagram (ORDER_VIA_INSTAGRAM) ── copy a ready message, then open the shop's Instagram chat; the
+  // customer pastes + sends. Instagram has no way for a website to pre-fill a DM or attach a post, so this is the
+  // closest: the post link in the message shows the post's photo inside the chat.
+  const postLink = (() => {
+    for (const sec of product.descriptionSections ?? []) {
+      const m = /https:\/\/www\.instagram\.com\/(?:p|reel)\/[A-Za-z0-9_-]+\/?/.exec(sec.body || '');
+      if (m) return m[0];
+    }
+    return `${typeof window !== 'undefined' ? window.location.origin : SITE_URL}/product/${product.id}`;
+  })();
+  const orderMessage = () => {
+    const chosen = Object.entries(sizes).filter(([, q]) => q > 0).map(([s, q]) => (q > 1 ? `${s} ×${q}` : s));
+    return [
+      `Hi! I'd like to order this:`,
+      `${product.name} · ${formatMVR(displayPrice)}`,
+      color && product.colors.length > 1 ? `Colour: ${color}` : '',
+      chosen.length ? `Size: ${chosen.join(', ')}` : '',
+      postLink,
+    ].filter(Boolean).join('\n');
+  };
+  const orderOnInstagram = () => {
+    const text = orderMessage();
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) { navigator.clipboard.writeText(text).catch(() => {}); copied = true; }
+    } catch { /* ignore */ }
+    if (!copied) {   // old browsers: hidden textarea + execCommand
+      try {
+        const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select(); copied = document.execCommand('copy'); ta.remove();
+      } catch { /* ignore */ }
+    }
+    setIgNote(copied ? 'Message copied — paste it in the chat and tap send.' : text);
+    setTimeout(() => { window.location.href = INSTAGRAM_DM_URL; }, copied ? 1400 : 4000);
+  };
+  const orderLabel = noStockForColor ? 'Out of Stock' : 'Order on Instagram';
 
   // Swapped into every "Add to Cart" button's label for a moment after a
   // successful add — a quick, low-key companion to the toast (which some
@@ -352,12 +390,18 @@ export function ProductDetailClient({ settings, collections, product, chart, rel
                   </div>
                 );
               })()}
-              <Button onClick={addToCart} disabled={noStockForColor} className="flex-1">
-                {addToCartLabel}
+              <Button onClick={ORDER_VIA_INSTAGRAM ? orderOnInstagram : addToCart} disabled={noStockForColor} className="flex-1">
+                {ORDER_VIA_INSTAGRAM ? orderLabel : addToCartLabel}
               </Button>
             </div>
 
-            {addedGroups.length > 0 && (
+            {ORDER_VIA_INSTAGRAM && (
+              <div className="mt-3 text-[12.5px] leading-[1.5] text-sub whitespace-pre-line" role="status" aria-live="polite">
+                {igNote ?? 'Orders are taken in Instagram messages — the button copies your order and opens our chat.'}
+              </div>
+            )}
+
+            {!ORDER_VIA_INSTAGRAM && addedGroups.length > 0 && (
               <div className="mt-5 flex flex-col gap-[8px] bg-surface border border-[rgba(163,113,62,.18)] rounded-[8px] p-[14px]">
                 <div className="text-[11px] tracking-[.14em] uppercase text-rose-600 font-bold">Added so far</div>
                 {addedGroups.map(g => (
@@ -428,8 +472,8 @@ export function ProductDetailClient({ settings, collections, product, chart, rel
             {formatMVR(lineTotal)}
           </div>
         </div>
-        <Button size="sm" onClick={addToCart} disabled={noStockForColor} className="flex-1">
-          {addToCartLabelCompact}
+        <Button size="sm" onClick={ORDER_VIA_INSTAGRAM ? orderOnInstagram : addToCart} disabled={noStockForColor} className="flex-1">
+          {ORDER_VIA_INSTAGRAM ? orderLabel : addToCartLabelCompact}
         </Button>
       </div>
 

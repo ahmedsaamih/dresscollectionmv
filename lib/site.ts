@@ -10,4 +10,14 @@
  */
 export const SHOW_RATINGS = false;
 
+/**
+ * Ordering through Instagram DMs (owner, Dec 2026): products get an "Order on Instagram" button that copies a
+ * ready-made message (item, price, colour, size, post link) and opens the shop's Instagram chat; payment and slips are
+ * handled there by hand. The cart, checkout and order-status links are hidden (not removed) — set to false to bring
+ * the website checkout back.
+ */
+export const ORDER_VIA_INSTAGRAM = true;
+export const INSTAGRAM_HANDLE = 'dresscollection_mv';
+export const INSTAGRAM_DM_URL = `https://ig.me/m/${INSTAGRAM_HANDLE}`;
+
 export const SITE_URL = (process.env.APP_URL || 'http://localhost:3000').replace(/\/+$/, '');

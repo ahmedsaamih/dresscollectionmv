@@ -4,6 +4,7 @@ import Image from 'next/image';
 import { Instagram, Facebook, MessageCircle } from 'lucide-react';
 import { STOREFRONT_COPY_DEFAULTS } from '@/lib/storefront-copy';
 import type { StorefrontCopy, StoreCollection } from '@/lib/types';
+import { ORDER_VIA_INSTAGRAM } from '@/lib/site';
 
 const SOCIAL_LINKS = [
   { key: 'instagram', label: 'Instagram', icon: Instagram },
@@ -46,7 +47,7 @@ export function Footer({
     {
       title: copy.footerSupportTitle,
       items: [
-        { label: copy.statusLabel, href: '/status' },
+        ...(ORDER_VIA_INSTAGRAM ? [] : [{ label: copy.statusLabel, href: '/status' }]),
         { label: copy.supportSizeGuideLabel, href: '/size-guide' },
         { label: copy.supportShippingLabel, href: '/shipping' },
         { label: copy.supportFaqLabel, href: '/faq' },

@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCart } from '@/contexts/CartContext';
 import { Search, ShoppingCart, Menu, X } from 'lucide-react';
+import { ORDER_VIA_INSTAGRAM } from '@/lib/site';
 import { STOREFRONT_COPY_DEFAULTS } from '@/lib/storefront-copy';
 import type { StorefrontCopy, StoreCollection } from '@/lib/types';
 
@@ -159,17 +160,17 @@ export function Header({ active = '', tagline = '', collections = DEFAULT_COLLEC
             className="w-10 h-10 rounded-full border border-[rgba(43,28,18,.12)] bg-transparent text-sub hover:text-rose-700 hover:border-[rgba(163,113,62,.4)] cursor-pointer flex items-center justify-center transition-all"
             aria-label="Search"
           ><Search size={16} /></button>
-          <Link href="/status" onClick={beginNavigation} className="hidden md:inline-flex no-underline text-[11px] font-semibold uppercase tracking-[.06em] text-sub border border-[rgba(43,28,18,.12)] px-[15px] py-[10px] rounded-full hover:text-rose-700 hover:border-[rgba(163,113,62,.4)] transition-all whitespace-nowrap">
+          {!ORDER_VIA_INSTAGRAM && <Link href="/status" onClick={beginNavigation} className="hidden md:inline-flex no-underline text-[11px] font-semibold uppercase tracking-[.06em] text-sub border border-[rgba(43,28,18,.12)] px-[15px] py-[10px] rounded-full hover:text-rose-700 hover:border-[rgba(163,113,62,.4)] transition-all whitespace-nowrap">
             {copy.statusLabel}
-          </Link>
-          <Link href="/cart" onClick={beginNavigation} aria-label="Cart" className="relative no-underline w-10 h-10 rounded-full border border-[rgba(163,113,62,.3)] bg-[rgba(163,113,62,.08)] text-rose-700 flex items-center justify-center">
+          </Link>}
+          {!ORDER_VIA_INSTAGRAM && <Link href="/cart" onClick={beginNavigation} aria-label="Cart" className="relative no-underline w-10 h-10 rounded-full border border-[rgba(163,113,62,.3)] bg-[rgba(163,113,62,.08)] text-rose-700 flex items-center justify-center">
             <ShoppingCart size={18} />
             {mounted && counts.total > 0 && (
               <span key={counts.total} className="absolute -top-[7px] -right-[7px] min-w-[19px] h-[19px] px-[5px] rounded-full bg-rose-500 text-onPrimary text-[11px] font-black flex items-center justify-center tabular shadow-[0_0_0_2px_#fdfbf6] animate-pop">
                 {counts.total}
               </span>
             )}
-          </Link>
+          </Link>}
           {/* Hamburger (mobile/tablet) */}
           <button
             ref={menuButtonRef}
@@ -199,9 +200,9 @@ export function Header({ active = '', tagline = '', collections = DEFAULT_COLLEC
               </Link>
             );
           })}
-          <Link href="/status" onClick={beginNavigation} tabIndex={menuOpen ? undefined : -1} className="no-underline text-[13px] uppercase tracking-[.06em] px-3 py-[12px] rounded-lg text-sub font-semibold hover:text-rose-700 transition-colors border-t border-[rgba(43,28,18,.08)] mt-1 pt-3">
+          {!ORDER_VIA_INSTAGRAM && <Link href="/status" onClick={beginNavigation} tabIndex={menuOpen ? undefined : -1} className="no-underline text-[13px] uppercase tracking-[.06em] px-3 py-[12px] rounded-lg text-sub font-semibold hover:text-rose-700 transition-colors border-t border-[rgba(43,28,18,.08)] mt-1 pt-3">
             {copy.statusLabel}
-          </Link>
+          </Link>}
         </nav>
       )}
 
