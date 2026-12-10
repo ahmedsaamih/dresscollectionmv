@@ -18,6 +18,7 @@ import { PRODUCT_SIZES } from '@/lib/utils';
  *   GET  → { products: [{ id, igId, name, price, status, stock, img }] }  every Instagram-made product
  *   POST { action: 'upsert', igId, name, collection, category, price, ... }  create or update the post's product
  *        (createCategory: true adds a missing category under an existing collection)
+ *   POST { action: 'patch', igId, price?, name?, category?, collection? }   owner's quick edits from Telegram
  *   POST { action: 'status', igId, status }                                  active | soldout | draft (hidden)
  */
 
@@ -61,7 +62,15 @@ const upsertSchema = z.object({
   qtyPerVariant: z.number().int().min(1).max(50).default(3),   // stock given to each new colour/size combo
 });
 const statusSchema = z.object({ action: z.literal('status'), igId, status: z.enum(['active', 'soldout', 'draft']) });
-const bodySchema = z.discriminatedUnion('action', [upsertSchema, statusSchema]);
+// owner's quick edits from Telegram (/web): only the fields given change
+const patchSchema = z.object({
+  action: z.literal('patch'), igId,
+  price: z.number().int().positive().max(100000).optional(),
+  name: z.string().trim().min(1).max(120).optional(),
+  collection: z.string().trim().min(1).optional(),
+  category: z.string().trim().min(1).optional(),
+});
+const bodySchema = z.discriminatedUnion('action', [upsertSchema, statusSchema, patchSchema]);
 
 async function storeImage(url: string, igMediaId: string): Promise<string> {
   const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(20000) });
@@ -87,7 +96,7 @@ export async function GET(request: Request) {
     });
     return ok({
       products: rows.map((p) => ({
-        id: p.id, igId: p.id.slice(PREFIX.length), name: p.name, price: p.price, status: p.status,
+        id: p.id, igId: p.id.slice(PREFIX.length), name: p.name, price: p.price, status: p.status, category: p.category, collection: p.collection,
         stock: p.inventory.reduce((a, i) => a + i.qty, 0), img: p.img,
       })),
     });
@@ -108,6 +117,23 @@ export async function POST(request: Request) {
       await audit('instagram-sync', 'product.status', id, { status: body.status });
       revalidateTag('catalog', { expire: 0 });
       return ok({ id, status: body.status });
+    }
+
+    if (body.action === 'patch') {
+      const data: { price?: number; name?: string; collection?: string; category?: string } = {};
+      if (body.price) data.price = body.price;
+      if (body.name) data.name = body.name;
+      if (body.category) {
+        const cat = await prisma.category.findFirst({ where: { name: body.category, ...(body.collection ? { collectionKey: body.collection } : {}) } });
+        if (!cat) return fail(`Unknown category ${body.category}`, 400);
+        data.category = cat.name; data.collection = cat.collectionKey;
+      }
+      if (!Object.keys(data).length) return fail('Nothing to change', 400);
+      const n = await prisma.product.updateMany({ where: { id }, data });
+      if (n.count === 0) return fail('Product not found', 404);
+      await audit('instagram-sync', 'product.patch', id, data);
+      revalidateTag('catalog', { expire: 0 });
+      return ok({ id, ...data });
     }
 
     let category = await prisma.category.findFirst({ where: { name: body.category, collectionKey: body.collection } });
