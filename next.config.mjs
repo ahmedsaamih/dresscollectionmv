@@ -46,6 +46,23 @@ const nextConfig = {
       './node_modules/wasm-feature-detect/**',
     ],
   },
+  // lib/storage.ts builds its local-dev folder from process.cwd(), so Next's file tracer pulls the WHOLE project into
+  // every route that imports it (incl. the ~440 MB .next/cache, .git, local uploads). Those routes then each become
+  // their own Vercel function, which pushed the deployment over the Hobby plan's 12-function limit (Dec 2026).
+  // None of these are read at runtime on Vercel (production storage is R2), so leave them out of every function.
+  outputFileTracingExcludes: {
+    '*': [
+      './.next/cache/**',
+      './.next/dev/**',          // local `next dev` output (never on Vercel, but keeps local vercel build honest)
+      './.git/**',
+      './storage/**',
+      './uploads/**',
+      './screenshots/**',
+      './.vercel/**',
+      './tsconfig.tsbuildinfo',
+      './node_modules/@img/sharp-libvips-linuxmusl-x64/**',   // Vercel runs glibc Linux; the musl build is never loaded
+    ],
+  },
   images: {
     remotePatterns: [
       // Vercel Blob — still the active storage backend in production until

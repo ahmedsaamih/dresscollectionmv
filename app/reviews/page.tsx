@@ -4,6 +4,8 @@ import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import { StarRating } from '@/components/StarRating';
 import { prisma } from '@/lib/prisma';
+import { notFound } from 'next/navigation';
+import { SHOW_RATINGS } from '@/lib/site';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,6 +17,7 @@ export const metadata: Metadata = {
 };
 
 export default async function ReviewsPage() {
+  if (!SHOW_RATINGS) notFound();   // ratings hidden (lib/site.ts)
   const rows = await prisma.review.findMany({
     where: { status: 'approved' },
     orderBy: { resolvedAt: 'desc' },

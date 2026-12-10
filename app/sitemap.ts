@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { getCatalog } from '@/lib/catalog';
-import { SITE_URL } from '@/lib/site';
+import { SITE_URL, SHOW_RATINGS } from '@/lib/site';
 import { COLLECTION_PATHS } from '@/lib/collection-paths';
 
 // Server-rendered per request (backed by getCatalog()'s own cache) rather
@@ -18,7 +18,7 @@ const STATIC_ROUTES: Array<{
   { path: '/ready-made', changeFrequency: 'daily', priority: 0.9 },
   { path: '/casual-wear', changeFrequency: 'daily', priority: 0.9 },
   { path: '/accessories', changeFrequency: 'daily', priority: 0.9 },
-  { path: '/reviews', changeFrequency: 'weekly', priority: 0.5 },
+  ...(SHOW_RATINGS ? [{ path: '/reviews', changeFrequency: 'weekly' as const, priority: 0.5 }] : []),
   { path: '/about', changeFrequency: 'monthly', priority: 0.5 },
   { path: '/contact', changeFrequency: 'monthly', priority: 0.5 },
   { path: '/shipping', changeFrequency: 'monthly', priority: 0.4 },

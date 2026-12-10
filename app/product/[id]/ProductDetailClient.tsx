@@ -14,6 +14,7 @@ import { formatMVR, productColorHex, LOW_STOCK_THRESHOLD, STOCK_BAR_MAX } from '
 import { collectionHref } from '@/lib/collection-paths';
 import { Store, Home, Undo2, Check } from 'lucide-react';
 import { StarRating } from '@/components/StarRating';
+import { SHOW_RATINGS } from '@/lib/site';
 import { ProductCard } from '@/components/ProductCard';
 import type { Product, StoreSetting, StoreCollection, SizeChart } from '@/lib/types';
 
@@ -230,10 +231,12 @@ export function ProductDetailClient({ settings, collections, product, chart, rel
               {product.name}
             </h1>
 
-            <div className="flex items-center gap-3 mt-[14px]">
-              <StarRating rating={5} size={14} className="text-rose-700" />
-              <span className="text-[12.5px] text-muted">4.8 · 36 reviews</span>
-            </div>
+            {SHOW_RATINGS && (
+              <div className="flex items-center gap-3 mt-[14px]">
+                <StarRating rating={5} size={14} className="text-rose-700" />
+                <span className="text-[12.5px] text-muted">4.8 · 36 reviews</span>
+              </div>
+            )}
             <div className="flex items-baseline gap-3 mt-5">
               <span className="font-extrabold text-[34px] text-rose-700 tabular">{formatMVR(displayPrice)}</span>
               {(product.discountType ? product.price : product.was) && (

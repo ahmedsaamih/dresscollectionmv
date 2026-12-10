@@ -9,6 +9,7 @@ import { HeroCarousel } from '@/components/HeroCarousel';
 import { ProductCard } from '@/components/ProductCard';
 import { useReveal } from '@/lib/useReveal';
 import { StarRating } from '@/components/StarRating';
+import { SHOW_RATINGS } from '@/lib/site';
 import { CATEGORY_ICONS } from '@/lib/icons';
 import { collectionHref } from '@/lib/collection-paths';
 import type { Product, StoreCollection, StoreSetting, Testimonial } from '@/lib/types';
@@ -155,7 +156,7 @@ export function HomeClient({ settings, collections, featured, accessories, testi
         </div>
       </section>
 
-      {testimonials.length > 0 && (
+      {SHOW_RATINGS && testimonials.length > 0 && (
         <section className="max-w-[1180px] mx-auto px-5 sm:px-8 py-[64px] border-t border-[rgba(43,28,18,.07)]">
           <div className="text-center mb-[44px]">
             <div className="text-[12px] font-bold tracking-[.18em] uppercase text-rose-600">{copy.testimonialsEyebrow}</div>
